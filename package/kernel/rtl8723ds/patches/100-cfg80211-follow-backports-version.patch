@@ -1,0 +1,71 @@
+From: OpenWrt rtl8723ds package
+Subject: [PATCH] cfg80211: follow mac80211 backports API version
+
+OpenWrt builds out-of-tree wireless drivers against mac80211 backports
+(cfg80211 6.18 on OpenWrt 25.12) while the kernel itself is 6.12, so the
+cfg80211 callback signature gates must not use LINUX_VERSION_CODE.
+Only gates in ioctl_cfg80211.c are changed: the 6.15/6.16 gates elsewhere
+are core-kernel (timer) API changes and must keep following the kernel.
+---
+diff --git a/os_dep/linux/ioctl_cfg80211.c b/os_dep/linux/ioctl_cfg80211.c
+index 4966413..8144a8d 100644
+--- a/os_dep/linux/ioctl_cfg80211.c
++++ b/os_dep/linux/ioctl_cfg80211.c
+@@ -33,6 +33,17 @@
+ 
+ #include <rtw_wifi_regd.h>
+ 
++/*
++ * OpenWrt builds this driver against mac80211 backports, whose cfg80211 API
++ * (6.18) is newer than the running kernel (6.12). Gates on cfg80211 API
++ * changes after 6.12 must follow the backports version, not LINUX_VERSION_CODE.
++ */
++#ifdef BUILD_OPENWRT
++#define RTW_CFG80211_VERSION_CODE KERNEL_VERSION(6, 18, 0)
++#else
++#define RTW_CFG80211_VERSION_CODE LINUX_VERSION_CODE
++#endif
++
+ #define RTW_MAX_MGMT_TX_CNT (8)
+ #define RTW_MAX_MGMT_TX_MS_GAS (500)
+ 
+@@ -2519,7 +2530,7 @@ exit:
+ }
+ 
+ static int cfg80211_rtw_set_wiphy_params(struct wiphy *wiphy,
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0))
++#if (RTW_CFG80211_VERSION_CODE >= KERNEL_VERSION(6, 17, 0))
+ 		int radio_idx,
+ #endif
+ 		u32 changed)
+@@ -3327,7 +3338,7 @@ static int cfg80211_rtw_set_txpower(struct wiphy *wiphy,
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 8, 0))
+ 	struct wireless_dev *wdev,
+ #endif
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0))
++#if (RTW_CFG80211_VERSION_CODE >= KERNEL_VERSION(6, 17, 0))
+ 	int radio_idx,
+ #endif
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 36)) || defined(COMPAT_KERNEL_RELEASE)
+@@ -3370,10 +3381,10 @@ static int cfg80211_rtw_get_txpower(struct wiphy *wiphy,
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 8, 0))
+ 	struct wireless_dev *wdev,
+ #endif
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0))
++#if (RTW_CFG80211_VERSION_CODE >= KERNEL_VERSION(6, 17, 0))
+ 	int radio_idx,
+ #endif
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 14, 0))
++#if (RTW_CFG80211_VERSION_CODE >= KERNEL_VERSION(6, 14, 0))
+ 	unsigned int link_id,
+ #endif
+ 	int *dbm)
+@@ -4551,7 +4562,7 @@ static int	cfg80211_rtw_set_channel(struct wiphy *wiphy
+ }
+ 
+ static int cfg80211_rtw_set_monitor_channel(struct wiphy *wiphy
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
++#if (RTW_CFG80211_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
+ 	, struct net_device *dev
+ 	, struct cfg80211_chan_def *chandef
+ #elif (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 8, 0))

@@ -1,0 +1,33 @@
+From: OpenWrt rtl8723ds package
+Subject: [PATCH] cfg80211: do not delete the driver's own net_devices
+
+NL80211_CMD_DEL_INTERFACE on wlan0 (or the concurrent-mode second
+interface) called rtw_os_ndev_unregister(), which calls unregister_netdev()
+while nl80211 already holds rtnl: the caller deadlocks, and every later
+rtnl user (ip link, rmmod, wpa_supplicant, linkwatch) blocks behind it.
+OpenWrt 25.12 wifi-scripts send DEL_INTERFACE on every reconfiguration.
+Return -EOPNOTSUPP like brcmfmac; wifi-scripts then reuse the interface.
+---
+--- a/os_dep/linux/ioctl_cfg80211.c
++++ b/os_dep/linux/ioctl_cfg80211.c
+@@ -4025,8 +4025,18 @@
+ 			pwdev_priv->ifname_mon[0] = '\0';
+ 			RTW_INFO(FUNC_NDEV_FMT" remove monitor ndev\n", FUNC_NDEV_ARG(ndev));
+ 		} else {
+-			RTW_INFO(FUNC_NDEV_FMT" unregister ndev\n", FUNC_NDEV_ARG(ndev));
+-			rtw_os_ndev_unregister(adapter);
++			/*
++			 * The driver's own net_devices (wlan0, and the concurrent-mode
++			 * second interface) are created at probe and live until the
++			 * module is removed. Unregistering one here is not possible:
++			 * nl80211 holds rtnl and the wiphy lock around this callback,
++			 * so rtw_os_ndev_unregister() -> unregister_netdev() deadlocks
++			 * on rtnl, and it would also unregister the wiphy we are
++			 * called on. Refuse, as in-tree fullmac drivers (brcmfmac) do;
++			 * OpenWrt's wifi-scripts then reuse the interface instead.
++			 */
++			RTW_INFO(FUNC_NDEV_FMT" refusing to delete driver ndev\n", FUNC_NDEV_ARG(ndev));
++			ret = -EOPNOTSUPP;
+ 		}
+ 	} else
+ #if defined(CONFIG_P2P) && defined(RTW_DEDICATED_P2P_DEVICE)
