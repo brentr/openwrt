@@ -1,0 +1,62 @@
+#!/bin/sh /etc/rc.common
+# Stable RTL8723DS MAC address from the RK3308 SoC serial number
+# (adapted from Armbian's packages/bsp/rockpis/lib/udev/fixEtherAddr).
+#
+# The ROCK Pi S's RTL8723DS has a blank efuse, so the driver otherwise picks
+# a random address on every load. This script hands the driver an address
+# derived from the board's own OTP:
+#   options 8723ds rtw_initmac=<mac>     (in /etc/modules.conf)
+# so the radio's permanent address, and every interface OpenWrt derives from
+# it, stays the same. The concurrent-mode second interface gets the same
+# address with prefix 0e, matching Armbian's p2p0.
+#
+# It runs on every boot, before /etc/init.d/boot (START=10) loads the kernel
+# modules, so an SD card moved to another board picks up that board's
+# address straight away. The file is only rewritten when the address changes.
+
+START=09
+
+PREFIX=0a		# Armbian's wlan0 prefix; must satisfy (PREFIX - 2) % 4 == 0
+SERIAL_OFFSET=20	# 5 bytes of the OTP, the same bytes Armbian uses
+NVMEM=/sys/bus/nvmem/devices/rockchip-otp0/nvmem
+CONF=/etc/modules.conf
+MOD=8723ds
+
+log() {
+	logger -t rtl8723ds-macaddr "$*"
+}
+
+start() {
+	local serial mac line cur
+
+	# compatible is a list of NUL-terminated strings
+	tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null |
+		grep -qx 'rockchip,rk3308' || return 0
+	if [ ! -r "$NVMEM" ]; then
+		log "cannot read $NVMEM, MAC address not set"
+		return 1
+	fi
+
+	# The RK3308 nvmem driver does not handle simultaneous readers.
+	serial=$(timeout 3 flock "$NVMEM" \
+		hexdump -s "$SERIAL_OFFSET" -n 5 -e '5/1 ":%02x"' "$NVMEM")
+	if [ "${#serial}" -ne 15 ]; then	# 5 bytes, each printed as ":xx"
+		log "could not read the SoC serial number, MAC address not set"
+		return 1
+	fi
+	mac="$PREFIX$serial"
+	line="options $MOD rtw_initmac=$mac"
+
+	if ! grep -qsx "$line" "$CONF"; then
+		touch "$CONF"
+		sed -i "/^[[:space:]]*options[[:space:]][[:space:]]*$MOD[[:space:]][[:space:]]*rtw_initmac=/d" "$CONF"
+		echo "$line" >> "$CONF"
+		log "set to $mac (from RK3308 serial number)"
+	fi
+
+	# Normally the driver is not loaded yet. It is when the package was just
+	# installed with apk on a running system: then a reboot applies it.
+	[ -d /sys/module/$MOD ] || return 0
+	cur=$(cat /sys/module/$MOD/parameters/rtw_initmac 2>/dev/null)
+	[ "$cur" = "$mac" ] || log "driver loaded with another address: reboot to use $mac"
+}

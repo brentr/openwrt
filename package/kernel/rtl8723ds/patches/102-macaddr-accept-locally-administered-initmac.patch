@@ -1,0 +1,64 @@
+From: OpenWrt rtl8723ds package
+Subject: [PATCH] accept a locally administered rtw_initmac
+
+The ROCK Pi S RTL8723DS has a blank efuse, so the driver picks a random
+MAC on every boot. A stable address derived from the RK3308 serial number
+is passed with rtw_initmac=, but such addresses are locally administered
+(e.g. 0a:..) and rtw_macaddr_cfg() rejected them, falling back to random.
+Skip the local-bit check for an explicitly given address.
+
+The concurrent-mode interface derived its address by setting BIT1, which
+leaves an already locally administered address unchanged (duplicate MAC);
+flip BIT2 instead in that case.
+---
+--- a/core/rtw_ieee80211.c
++++ b/core/rtw_ieee80211.c
+@@ -1381,6 +1381,7 @@
+ {
+ #define DEFAULT_RANDOM_MACADDR 1
+ 	u8 mac[ETH_ALEN] = {0};
++	u8 check_local_bit = _TRUE;
+ 
+ 	if (!out) {
+ 		rtw_warn_on(1);
+@@ -1394,6 +1395,11 @@
+ 		for (jj = 0, kk = 0; jj < ETH_ALEN; jj++, kk += 3)
+ 			mac[jj] = key_2char2num(rtw_initmac[kk], rtw_initmac[kk + 1]);
+ 
++		/*
++		 * An address given explicitly may be locally administered (e.g. one
++		 * derived from the SoC serial number when the efuse is blank).
++		 */
++		check_local_bit = _FALSE;
+ 		goto err_chk;
+ 	}
+ 
+@@ -1410,7 +1416,7 @@
+ 	}
+ 
+ err_chk:
+-	if (rtw_check_invalid_mac_address(mac, _TRUE) == _TRUE) {
++	if (rtw_check_invalid_mac_address(mac, check_local_bit) == _TRUE) {
+ #if DEFAULT_RANDOM_MACADDR
+ 		RTW_ERR("invalid mac addr:"MAC_FMT", assign random MAC\n", MAC_ARG(mac));
+ 		*((u32 *)(&mac[2])) = rtw_random32();
+--- a/os_dep/linux/os_intfs.c
++++ b/os_dep/linux/os_intfs.c
+@@ -2407,8 +2407,16 @@
+ 	/*
+ 	* If the BIT1 is 0, the address is universally administered.
+ 	* If it is 1, the address is locally administered
++	*
++	* If the primary address is already locally administered (e.g. set
++	* with rtw_initmac), setting BIT1 would leave it unchanged and both
++	* interfaces would share one address: flip BIT2 instead
++	* (0a:.. -> 0e:.., the same address OpenWrt derives for a second vif).
+ 	*/
+-	mac[0] |= BIT(1);
++	if (mac[0] & BIT(1))
++		mac[0] ^= BIT(2);
++	else
++		mac[0] |= BIT(1);
+ 	if (padapter->iface_id > IFACE_ID1)
+ 		mac[4] ^= BIT(padapter->iface_id);
+ 

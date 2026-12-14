@@ -20,7 +20,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=rtl8723ds
-PKG_RELEASE:=4
+PKG_RELEASE:=6
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/armbian/rtl8723ds.git
@@ -41,10 +41,11 @@ include $(INCLUDE_DIR)/package.mk
 
 define KernelPackage/rtl8723ds
   SUBMENU:=Wireless Drivers
-  TITLE:=Realtek RTL8723DS SDIO WiFi vendor driver
+  TITLE:=Realtek RTL8723DS SDIO Wi-Fi vendor driver from Armbian
   DEPENDS:=+kmod-cfg80211 +kmod-mmc
   FILES:=$(PKG_BUILD_DIR)/8723ds.ko
   AUTOLOAD:=$(call AutoProbe,8723ds)
+#  CONFLICTS:=kmod-rtw88-8723ds
   MENU:=1
 endef
 
@@ -52,6 +53,8 @@ define KernelPackage/rtl8723ds/description
   Realtek's vendor driver for the RTL8723DS SDIO Wi-Fi chip (ROCK Pi S and
   others), built from the same source and patches as Armbian 25.11.
   Replaces rtw88_8723ds. Firmware is built into the module.
+  On RK3308 boards (ROCK Pi S) a boot script gives the radio a stable MAC
+  address derived from the SoC serial number, as Armbian does.
 endef
 
 define KernelPackage/rtl8723ds/config
@@ -73,13 +76,13 @@ define KernelPackage/rtl8723ds/config
 		  compiles out all driver messages, errors and warnings included.
 
 	config RTL8723DS_LOG_LEVEL
-		int "Default log level (0-5)"
+		int "Default log level (1-5)"
 		depends on RTL8723DS_DEBUG
 		range 0 5
-		default 3
+		default 0
 		help
-		  0 = none, 1 = essential messages, 2 = errors, 3 = warnings,
-		  4 = info (very chatty: every cfg80211 call), 5 = debug.
+		  0 = none, 1 = always-printed messages, 2 = errors, 3 = warnings,
+		  4 = + info (very chatty: every cfg80211 call), 5 = debug.
 		  Can be changed at runtime in
 		  /sys/module/8723ds/parameters/rtw_drv_log_level or at load
 		  time with the rtw_drv_log_level module parameter.
@@ -127,6 +130,12 @@ define Build/Compile
 		$(RTL8723DS_MAKE_OPTS) \
 		USER_EXTRA_CFLAGS="$(RTL8723DS_EXTRA_CFLAGS)" \
 		modules
+endef
+
+define KernelPackage/rtl8723ds/install
+	$(INSTALL_DIR) $(1)/etc/init.d $(1)/lib/upgrade/keep.d
+	$(INSTALL_BIN) ./files/rtl8723ds-macaddr.init $(1)/etc/init.d/rtl8723ds-macaddr
+	echo /etc/modules.conf > $(1)/lib/upgrade/keep.d/kmod-rtl8723ds
 endef
 
 $(eval $(call KernelPackage,rtl8723ds))
