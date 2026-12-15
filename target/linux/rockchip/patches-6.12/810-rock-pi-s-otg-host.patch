@@ -1,0 +1,13 @@
+Index: linux-6.12.112/arch/arm64/boot/dts/rockchip/rk3308-rock-pi-s.dts
+===================================================================
+--- linux-6.12.112.orig/arch/arm64/boot/dts/rockchip/rk3308-rock-pi-s.dts
++++ linux-6.12.112/arch/arm64/boot/dts/rockchip/rk3308-rock-pi-s.dts
+@@ -381,7 +381,7 @@
+ };
+ 
+ &usb20_otg {
+-	dr_mode = "peripheral";
++	dr_mode = "host";
+ 	status = "okay";
+ };
+ 
