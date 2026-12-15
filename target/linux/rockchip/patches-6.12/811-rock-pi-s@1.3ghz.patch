@@ -1,0 +1,24 @@
+Index: linux-6.12.112/arch/arm64/boot/dts/rockchip/rk3308.dtsi
+===================================================================
+--- linux-6.12.112.orig/arch/arm64/boot/dts/rockchip/rk3308.dtsi
++++ linux-6.12.112/arch/arm64/boot/dts/rockchip/rk3308.dtsi
+@@ -131,6 +131,19 @@
+ 			opp-microvolt = <1125000 1125000 1340000>;
+ 			clock-latency-ns = <40000>;
+ 		};
++		//the following are unsupported, overclocked operating points
++		opp-1200000000 {
++			opp-hz = /bits/ 64 <1200000000>;
++			opp-microvolt = <1250000 1250000 1340000>;
++			clock-latency-ns = <40000>;
++			status = "okay";
++		};
++		opp-1296000000 {
++			opp-hz = /bits/ 64 <1296000000>;
++			opp-microvolt = <1300000 1300000 1340000>;
++			clock-latency-ns = <40000>;
++			status = "okay";
++		};
+ 	};
+ 
+ 	arm-pmu {
