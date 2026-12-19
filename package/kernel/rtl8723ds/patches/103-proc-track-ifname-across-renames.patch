@@ -1,0 +1,27 @@
+From: OpenWrt rtl8723ds package
+Subject: [PATCH] proc: track the interface name across renames
+
+rtw_adapter_proc_replace() removes the per-interface /proc directory by
+adapter->old_ifname, which was only set in rtw_ndev_init(). OpenWrt renames
+the reused fullmac interface repeatedly (wlan0 -> phy0-sta0 -> ...), so the
+second rename removed "wlan0" again:
+  WARNING: ... at fs/proc/generic.c:733 remove_proc_entry ... name 'wlan0'
+and leaked the previous directory. Update old_ifname after each rename.
+---
+--- a/os_dep/linux/rtw_proc.c
++++ b/os_dep/linux/rtw_proc.c
+@@ -3102,6 +3102,14 @@
+ 
+ 	adapter->dir_dev = NULL;
+ 
++	/*
++	 * Remember the new name: old_ifname was only set at ndo_init, so a
++	 * second rename tried to remove the first name again (WARN in
++	 * remove_proc_entry) and leaked the directory of the previous name.
++	 */
++	strncpy(adapter->old_ifname, dev->name, IFNAMSIZ);
++	adapter->old_ifname[IFNAMSIZ - 1] = '\0';
++
+ 	rtw_adapter_proc_init(dev);
+ 
+ }

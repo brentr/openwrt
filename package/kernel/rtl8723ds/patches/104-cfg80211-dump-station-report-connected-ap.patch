@@ -1,0 +1,36 @@
+From: OpenWrt rtl8723ds package
+Subject: [PATCH] cfg80211: report the connected AP in dump_station
+
+In station mode dump_station walked the AP-mode association list, which
+is empty, so tools listing stations (iwinfo assoclist, LuCI's
+Associations table, iw dev <if> station dump) showed nothing while
+connected. Return the connected AP as entry 0 via get_station, as
+mac80211 drivers do.
+---
+--- a/os_dep/linux/ioctl_cfg80211.c
++++ b/os_dep/linux/ioctl_cfg80211.c
+@@ -4486,10 +4486,24 @@
+ 	int ret = 0;
+ 	_irqL irqL;
+ 	_adapter *padapter = (_adapter *)rtw_netdev_priv(ndev);
++	struct mlme_priv *pmlmepriv = &padapter->mlmepriv;
+ 	struct sta_info *psta = NULL;
+ 	struct sta_priv *pstapriv = &padapter->stapriv;
+ 	RTW_INFO(FUNC_NDEV_FMT"\n", FUNC_NDEV_ARG(ndev));
+ 
++	/*
++	 * Station mode: the association list only holds stations connected to
++	 * us as an AP, so a dump returned nothing. Report the AP we are
++	 * connected to as the only entry, as mac80211 drivers do, using the
++	 * same data as get_station (iw dev <if> link).
++	 */
++	if (check_fwstate(pmlmepriv, WIFI_STATION_STATE)) {
++		if (idx != 0 || !check_fwstate(pmlmepriv, _FW_LINKED))
++			return -ENOENT;
++		_rtw_memcpy(mac, pmlmepriv->cur_network.network.MacAddress, ETH_ALEN);
++		return cfg80211_rtw_get_station(wiphy, ndev, mac, sinfo);
++	}
++
+ 	_enter_critical_bh(&pstapriv->asoc_list_lock, &irqL);
+ 	psta = rtw_sta_info_get_by_idx(idx, pstapriv);
+ 	_exit_critical_bh(&pstapriv->asoc_list_lock, &irqL);

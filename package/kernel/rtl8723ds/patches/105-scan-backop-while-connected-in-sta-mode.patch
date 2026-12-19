@@ -1,0 +1,27 @@
+From: OpenWrt rtl8723ds package
+Subject: [PATCH] scan: return to the operating channel while connected
+
+The default scan back-off policy for station mode had SS_BACKOP_EN
+commented out, so a scan while connected kept the radio off the
+operating channel for the whole scan (~13 channels x 100 ms), causing
+repeated 1-2 s stalls of the station, especially with travelmate in
+concurrent STA+AP mode. Enable it, as the AP-mode policy already does
+(runtime equivalent: echo 31 > /proc/net/rtl8723ds/<if>/backop_flags_sta).
+---
+--- a/core/rtw_mlme_ext.c
++++ b/core/rtw_mlme_ext.c
+@@ -1061,7 +1061,13 @@
+ 	pmlmeext->sitesurvey_res.rx_ampdu_accept = RX_AMPDU_ACCEPT_INVALID;
+ 	pmlmeext->sitesurvey_res.rx_ampdu_size = RX_AMPDU_SIZE_INVALID;
+ #ifdef CONFIG_SCAN_BACKOP
+-	mlmeext_assign_scan_backop_flags_sta(pmlmeext, /*SS_BACKOP_EN|*/SS_BACKOP_PS_ANNC | SS_BACKOP_TX_RESUME);
++	/*
++	 * Return to the operating channel during scans while connected, as in
++	 * AP mode. Without SS_BACKOP_EN a scan (e.g. travelmate's, or one
++	 * requested by LuCI) takes the station off its channel for the whole
++	 * 2.4 GHz scan, about 1.3 s, stalling its traffic.
++	 */
++	mlmeext_assign_scan_backop_flags_sta(pmlmeext, SS_BACKOP_EN | SS_BACKOP_PS_ANNC | SS_BACKOP_TX_RESUME);
+ 	mlmeext_assign_scan_backop_flags_ap(pmlmeext, SS_BACKOP_EN | SS_BACKOP_PS_ANNC | SS_BACKOP_TX_RESUME);
+ 	pmlmeext->sitesurvey_res.scan_cnt = 0;
+ 	pmlmeext->sitesurvey_res.scan_cnt_max = RTW_SCAN_NUM_OF_CH;
